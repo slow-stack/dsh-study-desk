@@ -2,6 +2,12 @@
 
 格式随版本号走；`package.json` 的 version 是唯一真相，tag 用 `v<版本>`。
 
+## v0.8.2
+
+修复系统提示 section 缺少 `order` 让 DSH 0.3.0 的会话首轮直接失败。
+
+- **`study-desk:today` 显式排序**：`system-prompt/assemble` 里 push 的 section 补上 `order: 10340`。DSH 0.3.0 把会话事件按「无损 JSON」严格校验，`order: undefined` 会让整条 `system/message` 被拒绝，DS Bot 的会话在 turn 1 就报 `session event "system/message" carries non-JSON-serializable data`。旧版宿主容忍 undefined，升级后才暴露。
+
 ## v0.8.1
 
 番茄钟走完的自动提醒会把整个会话打成跑不起来 —— 修掉那条写入。
