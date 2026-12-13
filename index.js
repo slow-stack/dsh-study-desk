@@ -839,7 +839,7 @@ export function apply(ctx, config) {
     try {
       const state = readDesk()
       if (state.settings.injectPrompt !== false) {
-        assembled.sections.push({ name: 'study-desk:today', text: boardText(state) })
+        assembled.sections.push({ name: 'study-desk:today', order: 10340, text: boardText(state) })
       }
     } catch { /* 注入失败不影响对话 */ }
     return assembled
