@@ -5,6 +5,15 @@ name: Release to npm
 # 用法：Actions → Release to npm → Run workflow → 选中要发的 tag（例如 v0.2.0）。
 on:
   workflow_dispatch:
+    inputs:
+      verify_only:
+        description: 只验证 npm 上是否已有该版本，不发布
+        type: boolean
+        default: false
+      verify_version:
+        description: 要验证的版本号（留空则取 package.json）
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -44,6 +53,7 @@ jobs:
       # 并在仓库里放一个 .npmrc 写 registry=https://registry.npmjs.org/ 与
       # //registry.npmjs.org/:_authToken 指向那个 secret（记得把 secret 加进 env）。
       - name: npm publish（带 provenance）
+        if: inputs.verify_only != true
         # 不带 --no-git-checks：新版 npm 已经不认这个 flag，写了只会得一句
         # 「Unknown cli config "--git-checks"」然后照样忽略（AGENTS.md 里也记着别抄老命令）。
         run: npm publish --provenance --access public
@@ -51,19 +61,21 @@ jobs:
       - name: 验证真的发上去了
         run: |
           NAME=$(node -p "require('./package.json').name")
-          VERSION=$(node -p "require('./package.json').version")
-          # 注册表对新版本是异步的 —— npm publish 成功之后自己都会打一句
-          # 「may take a few minutes to become available」。紧接着查必 404，
-          # 会把一次明明成功的发布判成红（v0.7.0 就是这么红过一次：
-          # publish 已经 + dsh-study-desk@0.7.0、provenance 也进了 transparency log）。
-          for i in $(seq 1 12); do
-            if npm view "$NAME@$VERSION" version dist.tarball; then
+          VERSION="${{ inputs.verify_version }}"
+          if [ -z "$VERSION" ]; then VERSION=$(node -p "require('./package.json').version"); fi
+          echo "验证 $NAME@$VERSION"
+          # 注册表对新版本是异步的：publish 成功后 npm 自己都会说 may take a few minutes。
+          # 根索引（npm view）比版本级端点更晚更新，所以先查
+          # https://registry.npmjs.org/<name>/<version>，10 分钟内出现即算成功。
+          for i in $(seq 1 40); do
+            CODE=$(curl -s -o /dev/null -w '%{http_code}' "https://registry.npmjs.org/$NAME/$VERSION")
+            if [ "$CODE" = "200" ]; then
               echo "已上架：$NAME@$VERSION"
               exit 0
             fi
-            echo "注册表还没同步（第 $i/12 次），等 15 秒再查"
+            echo "注册表还没同步（第 $i/40 次，HTTP $CODE），等 15 秒再查"
             sleep 15
           done
-          echo "::error::等了 3 分钟还查不到 $NAME@$VERSION。先别重发：去 npmjs.com 的包页面确认，"
+          echo "::error::等了 10 分钟还查不到 $NAME@$VERSION。先别重发：去 npmjs.com 的包页面确认，"
           echo "   多半是已经发上去了、只是查询接口慢；真没上去再考虑本机直发（见 AGENTS.md 的发版一节）。"
           exit 1
